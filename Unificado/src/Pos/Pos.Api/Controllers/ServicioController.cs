@@ -16,6 +16,20 @@ namespace DIAN.Pos.Api.Controllers
             return tenant.ObtenerSoftware(tipo) == null ? true : tenant.EsHabilitacion(tipo);
         }
 
+        /// <summary>Ambiente DIAN (HABILITACION o PRODUCCION) de cada tipo de software del cliente, con el NIT y si tiene producción autorizada.</summary>
+        [HttpGet]
+        public IActionResult GetAmbienteTenant()
+        {
+            var tenant = HttpContext.ObtenerTenant();
+            return Ok(new
+            {
+                TenantId = tenant.Id,
+                Nit = tenant.Emisor.Nit,
+                PermiteProduccion = tenant.PermiteProduccion,
+                Softwares = tenant.ObtenerAmbientesPorTipo()
+            });
+        }
+
         /// <summary>Diagnóstico: con qué cliente identificó la clave de API.</summary>
         [HttpGet]
         public IActionResult Quien()

@@ -37,6 +37,34 @@ Con qué cliente identificó su clave. 200 con `{"Id","Nit","RazonSocial"}`; 401
 |---|---|
 | 200 | `true` o `false` |
 
+### `GET /api/Servicio/GetAmbienteTenant`
+
+Ambiente DIAN de **cada tipo de software** del cliente. Cada tipo de documento puede estar en un ambiente distinto (por ejemplo, facturación en producción y nómina en habilitación). Requiere `x-api-key`.
+
+- `PermiteProduccion`: `false` fuerza habilitación en todos los tipos, aunque el software diga producción.
+- `Softwares[].Ambiente`: `HABILITACION` o `PRODUCCION`.
+- `Softwares[].Estado`: `CONFIGURADO`, o `SIN_SOFTWARE` si el cliente no tiene ese tipo (siempre `HABILITACION`).
+- `Softwares[].Tipo`: `FacturacionElectronica`, `NominaElectronica`, `EventosRadian`, `DocumentoSoporte`, `DocumentoEquivalente`.
+
+| Código | Cuerpo |
+|---|---|
+| 200 | `{"TenantId","Nit","PermiteProduccion","Softwares":[{"Tipo","Ambiente","Estado"}]}` |
+| 401 | Clave ausente o no válida |
+
+Ejemplo de 200:
+
+```json
+{
+  "TenantId": "A",
+  "Nit": "900000001",
+  "PermiteProduccion": false,
+  "Softwares": [
+    { "Tipo": "FacturacionElectronica", "Ambiente": "HABILITACION", "Estado": "CONFIGURADO" },
+    { "Tipo": "NominaElectronica", "Ambiente": "HABILITACION", "Estado": "SIN_SOFTWARE" }
+  ]
+}
+```
+
 ---
 
 ## api/documento: factura, nota crédito y nota débito

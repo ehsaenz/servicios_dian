@@ -19,6 +19,7 @@ Es decir, por defecto **todo va a habilitación**, aunque el software diga produ
 |---|---|
 | Facturas, notas crédito y débito (`api/documento`) | Cada registro trae `Habilitacion` (`true` = habilitación, `false` = producción). Mírelo en la respuesta de `agregar` o `estado`. |
 | Documento soporte y POS | `GET /api/Servicio/GetAmbientePruebas` (`true` = habilitación). Usa el software de documento soporte, o el de POS si no hay. |
+| Todos los tipos a la vez | `GET /api/Servicio/GetAmbienteTenant`: ambiente de cada tipo (facturación, nómina, RADIAN, documento soporte, POS). Un cliente puede estar en producción para facturas y en habilitación para nómina o POS. |
 
 **Los documentos enviados a habilitación no tienen validez tributaria.** No los entregue a su cliente final como factura válida, ni los contabilice como definitivos. Si su ERP está en pruebas, conviene que no envíe correos reales a adquirientes reales: use correos de prueba en `Receptor.EmailContacto`.
 

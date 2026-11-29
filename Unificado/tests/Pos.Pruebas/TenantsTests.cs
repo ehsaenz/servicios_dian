@@ -180,4 +180,63 @@ public class ApiClienteTests : IClassFixture<CarpetaClientes>
         Assert.Contains("900000002", b);
         Assert.DoesNotContain("900000001", b);
     }
+
+    [Fact]
+    public async Task Ambiente_por_tipo_refleja_produccion_solo_donde_el_cliente_la_tiene()
+    {
+        var respuesta = await Llamar("/api/Servicio/GetAmbienteTenant", CarpetaClientes.ClaveProduccion);
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+
+        var doc = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("PermiteProduccion").GetBoolean());
+        var softwares = doc.RootElement.GetProperty("Softwares").EnumerateArray().ToList();
+        var fe = softwares.First(s => s.GetProperty("Tipo").GetString() == "FacturacionElectronica");
+        Assert.Equal("PRODUCCION", fe.GetProperty("Ambiente").GetString());
+        Assert.Equal("CONFIGURADO", fe.GetProperty("Estado").GetString());
+
+        // Cliente A: sin autorización de producción, todo va a habilitación aunque algún software diga producción.
+        var respuestaA = await Llamar("/api/Servicio/GetAmbienteTenant", CarpetaClientes.ClaveA);
+        var docA = JsonDocument.Parse(await respuestaA.Content.ReadAsStringAsync());
+        Assert.All(docA.RootElement.GetProperty("Softwares").EnumerateArray(),
+            s => Assert.Equal("HABILITACION", s.GetProperty("Ambiente").GetString()));
+    }
+
+    [Fact]
+    public async Task Ambiente_sin_clave_responde_401()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Llamar("/api/Servicio/GetAmbienteTenant", null)).StatusCode);
+    }
+}
+
+public class AmbienteTipoTests
+{
+    [Theory]
+    [InlineData(true, true, "HABILITACION")]
+    [InlineData(true, false, "HABILITACION")]
+    [InlineData(false, false, "HABILITACION")]
+    [InlineData(false, true, "PRODUCCION")]
+    public void Produccion_solo_si_software_y_cliente_lo_permiten(bool ambientePruebas, bool permiteProduccion, string esperado)
+    {
+        var tenant = new TenantConfig
+        {
+            PermiteProduccion = permiteProduccion,
+            Software = { new SoftwareConfig { TipoSoftware = TipoSoftware.FacturacionElectronica, AmbientePruebas = ambientePruebas } }
+        };
+
+        var fe = tenant.ObtenerAmbientesPorTipo().Single(a => a.Tipo == nameof(TipoSoftware.FacturacionElectronica));
+
+        Assert.Equal(esperado, fe.Ambiente);
+        Assert.Equal("CONFIGURADO", fe.Estado);
+    }
+
+    [Fact]
+    public void Tipo_sin_software_queda_en_habilitacion_con_estado_sin_software()
+    {
+        var tenant = new TenantConfig { PermiteProduccion = true };
+
+        var nomina = tenant.ObtenerAmbientesPorTipo().Single(a => a.Tipo == nameof(TipoSoftware.NominaElectronica));
+
+        Assert.Equal("HABILITACION", nomina.Ambiente);
+        Assert.Equal("SIN_SOFTWARE", nomina.Estado);
+    }
 }

@@ -39,6 +39,14 @@ namespace DIAN.Tenants
         public string Clave { get; set; } = string.Empty;
     }
 
+    /// <summary>Ambiente DIAN de un tipo de software de un cliente. Sin software configurado queda en habilitación.</summary>
+    public sealed class AmbienteSoftwareInfo
+    {
+        public string Tipo { get; set; } = string.Empty;
+        public string Ambiente { get; set; } = string.Empty;
+        public string Estado { get; set; } = string.Empty;
+    }
+
     /// <summary>Configuración completa de un cliente (tenant). No se guarda en variables estáticas.</summary>
     public sealed class TenantConfig
     {
@@ -69,6 +77,24 @@ namespace DIAN.Tenants
         {
             var software = ObtenerSoftware(tipo) ?? throw new InvalidOperationException($"El cliente {Id} no tiene software configurado para {tipo}.");
             return software.AmbientePruebas || !PermiteProduccion;
+        }
+
+        /// <summary>Ambiente de cada tipo de software del cliente: CONFIGURADO o SIN_SOFTWARE (este último siempre HABILITACION).</summary>
+        public List<AmbienteSoftwareInfo> ObtenerAmbientesPorTipo()
+        {
+            var resultado = new List<AmbienteSoftwareInfo>();
+            foreach (TipoSoftware tipo in Enum.GetValues(typeof(TipoSoftware)))
+            {
+                var configurado = ObtenerSoftware(tipo) != null;
+                resultado.Add(new AmbienteSoftwareInfo
+                {
+                    Tipo = tipo.ToString(),
+                    Ambiente = configurado && !EsHabilitacion(tipo) ? "PRODUCCION" : "HABILITACION",
+                    Estado = configurado ? "CONFIGURADO" : "SIN_SOFTWARE"
+                });
+            }
+
+            return resultado;
         }
     }
 }
