@@ -258,6 +258,12 @@ else
                         else if (d.Estado == 2 || d.Estado == 3) { <span class="error">@d.EstadoTexto</span> }
                         else { <span class="aviso">@d.EstadoTexto</span> }
                         @if (!string.IsNullOrEmpty(d.Mensaje) && d.Estado != 1) { <div class="suave">@d.Mensaje</div> }
+                        @if (d.Estado != 1 && d.Errores != null && d.Errores.Count > 0)
+                        {
+                            <ul class="suave">
+                                @foreach (var regla in d.Errores) { <li>@regla</li> }
+                            </ul>
+                        }
                     </td>
                     <td class="suave">@d.FechaActualizado.ToString("yyyy-MM-dd HH:mm")</td>
                     <td>

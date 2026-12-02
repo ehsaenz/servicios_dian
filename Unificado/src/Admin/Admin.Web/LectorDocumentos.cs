@@ -73,6 +73,9 @@ namespace DIAN.Admin.Web
         public int Estado { get; set; }
         public string CUFE { get; set; } = string.Empty;
         public string Mensaje { get; set; } = string.Empty;
+
+        /// <summary>Reglas o errores de la DIAN que rechazaron el documento (campo <c>errores</c> de la API).</summary>
+        public List<string> Errores { get; set; } = new List<string>();
         public bool Habilitacion { get; set; }
         public bool Pdf { get; set; }
         public string PdfMensaje { get; set; } = string.Empty;

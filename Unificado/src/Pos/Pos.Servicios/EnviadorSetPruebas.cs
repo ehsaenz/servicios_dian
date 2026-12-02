@@ -37,7 +37,7 @@ namespace DIAN.Pos.Servicios
                 .ToList() ?? new List<string>();
             if (string.IsNullOrEmpty(subida.ZipKey) || errores.Count > 0)
             {
-                var sinZip = ResultadoSet.Desde("99", string.Join(" | ", errores.DefaultIfEmpty("La DIAN no devolvió ZipKey.")), subida.ZipKey, numero, uuid);
+                var sinZip = ResultadoSet.Desde("99", string.Join(" | ", errores.DefaultIfEmpty("La DIAN no devolvió ZipKey.")), subida.ZipKey, numero, uuid, errores);
                 Guardar(carpetaCliente, nombreArchivoSet, sinZip);
                 return sinZip;
             }
@@ -67,7 +67,9 @@ namespace DIAN.Pos.Servicios
                 mensaje = (mensaje ?? string.Empty) + " | " + string.Join(" | ", dian.ErrorMessage);
             }
 
-            var resultado = ResultadoSet.Desde(dian?.StatusCode, mensaje, zipKey, numero, uuid);
+            var errores = DetalleRechazoDian.De(dian?.ErrorMessage,
+                DetalleRechazoDian.ReglasDesdeXml(dian?.XmlBase64Bytes));
+            var resultado = ResultadoSet.Desde(dian?.StatusCode, mensaje, zipKey, numero, uuid, errores);
             Guardar(carpetaCliente, nombreArchivoSet, resultado);
             if (dian?.XmlBase64Bytes != null) alRecibirRespuesta?.Invoke(dian.XmlBase64Bytes);
             return resultado;

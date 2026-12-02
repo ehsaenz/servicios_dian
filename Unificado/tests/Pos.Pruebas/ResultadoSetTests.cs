@@ -38,6 +38,40 @@ public class ResultadoSetTests
         Assert.Equal("rechazado", ResultadoSet.Desde("99", "Regla NSAJ25a", "zip2", "FV2").Estado);
     }
 
+    [Fact]
+    public void Detalle_de_rechazo_junta_mensajes_y_reglas_del_XML_sin_duplicados()
+    {
+        const string appResponse = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <ApplicationResponse xmlns="urn:oasis:names:specification:ubl:schema:xsd:ApplicationResponse-2"
+                xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+                xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+              <cac:DocumentResponse>
+                <cac:Response>
+                  <cbc:ResponseCode>99</cbc:ResponseCode>
+                  <cac:Status>
+                    <cbc:StatusReason>Regla: NSAJ25a, Rechazo: Campo Emisor.NIT no válido</cbc:StatusReason>
+                    <cbc:StatusReason>Regla: NSAJ25a, Rechazo: Campo Emisor.NIT no válido</cbc:StatusReason>
+                    <cbc:StatusReason>Regla: FAD10, Rechazo: Falta el prefijo</cbc:StatusReason>
+                  </cac:Status>
+                </cac:Response>
+              </cac:DocumentResponse>
+            </ApplicationResponse>
+            """;
+
+        var reglas = DetalleRechazoDian.ReglasDesdeXml(System.Text.Encoding.UTF8.GetBytes(appResponse));
+        var lista = DetalleRechazoDian.De(new[] { "Documento con errores", "   " }, reglas);
+
+        Assert.Equal(new[]
+        {
+            "Documento con errores",
+            "Regla: NSAJ25a, Rechazo: Campo Emisor.NIT no válido",
+            "Regla: FAD10, Rechazo: Falta el prefijo"
+        }, lista);
+        Assert.Empty(DetalleRechazoDian.ReglasDesdeXml(new byte[] { 1, 2, 3 }));
+        Assert.Empty(DetalleRechazoDian.De(null, null));
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData("", "Batch en proceso")]
@@ -235,6 +269,7 @@ public class EnvioSetModulosApiTests : IClassFixture<CarpetaClientes>, IDisposab
         Assert.Equal("99", r2.CodigoDian);
         Assert.Equal(96, r2.Uuid.Length);
         Assert.Contains("NIE001", r2.Mensaje);
+        Assert.Equal(new[] { "Regla NIE001, Rechazo de prueba" }, r2.Errores);
     }
 
     [Fact]

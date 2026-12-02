@@ -28,15 +28,16 @@ namespace DIAN.Pos.Servicios.Documentos
     /// "rechazado" (código 99) o "en_proceso" (cualquier otra cosa: la DIAN aún no decide).
     /// </summary>
     /// <summary>CodigoDian y Uuid son lo que el ERP necesita: el código de respuesta de la DIAN y el CUFE/CUDE/CUDS del documento.</summary>
-    public sealed record ResultadoSet(string Estado, string Mensaje, string ZipKey, string Numero, DateTime FechaUtc, string CodigoDian = "", string Uuid = "")
+    /// <summary>Errores es el detalle completo de las reglas que rechazaron el documento (ver <see cref="DetalleRechazoDian"/>).</summary>
+    public sealed record ResultadoSet(string Estado, string Mensaje, string ZipKey, string Numero, DateTime FechaUtc, string CodigoDian = "", string Uuid = "", List<string>? Errores = null)
     {
-        public static ResultadoSet Desde(string? codigo, string? mensaje, string? zipKey, string numero, string uuid = "")
+        public static ResultadoSet Desde(string? codigo, string? mensaje, string? zipKey, string numero, string uuid = "", IEnumerable<string>? errores = null)
         {
             var texto = mensaje ?? string.Empty;
             var estado = codigo?.Trim() == "2" && texto.Contains("se encuentra Aceptado", StringComparison.OrdinalIgnoreCase) ? "aceptado"
                 : codigo?.Trim() == "99" ? "rechazado"
                 : "en_proceso";
-            return new ResultadoSet(estado, texto, zipKey ?? string.Empty, numero, DateTime.UtcNow, codigo?.Trim() ?? string.Empty, uuid ?? string.Empty);
+            return new ResultadoSet(estado, texto, zipKey ?? string.Empty, numero, DateTime.UtcNow, codigo?.Trim() ?? string.Empty, uuid ?? string.Empty, errores?.ToList() ?? new List<string>());
         }
     }
 
@@ -170,7 +171,7 @@ namespace DIAN.Pos.Servicios.Documentos
                 : EstadoDocumento.Error;
             registro.Mensaje = resultado.Mensaje;
             registro.ZipKeySet = resultado.ZipKey;
-            registro.Errores = new List<string>();
+            registro.Errores = resultado.Errores?.ToList() ?? new List<string>();
             registro.Habilitacion = true;
             registro.Pdf = false;
             registro.PdfMensaje = string.Empty;
@@ -338,7 +339,8 @@ namespace DIAN.Pos.Servicios.Documentos
                 var respuesta = _fabrica.Crear(ambiente, _certificados.Obtener(_tenant)).EnviarDocumento(firmado);
 
                 registro.Mensaje = respuesta.StatusMessage ?? respuesta.StatusDescription ?? string.Empty;
-                registro.Errores = respuesta.ErrorMessage?.ToList() ?? new List<string>();
+                registro.Errores = DetalleRechazoDian.De(respuesta.ErrorMessage,
+                    DetalleRechazoDian.ReglasDesdeXml(respuesta.XmlBase64Bytes));
                 if (respuesta.XmlBase64Bytes != null)
                 {
                     _almacen.GuardarXml(numero, "-respuesta.xml", respuesta.XmlBase64Bytes);

@@ -49,6 +49,8 @@ Pasados los 10 intentos el documento queda en `Error` y ya no se reenvía solo: 
 
 `Mensaje` trae el texto de la DIAN. `Errores` es una lista de textos de la DIAN; los de rechazo suelen tener la forma `Regla: XXXX, Rechazo: descripción`. El significado de cada regla está en el **anexo técnico de factura electrónica de la DIAN** (caja de herramientas vigente).
 
+`Errores` reúne las dos fuentes de la respuesta de la DIAN: el texto `ErrorMessage` y la lista `ErrorMessageList` (número del documento + mensaje). Así, un rechazo no se queda en el genérico "Documento con errores en campos mandatorios." sin detalle. Lo mismo aplica al envío al set de pruebas (`set-facturacion.json`, campo `errores`). En el panel de administración, "Documentos recientes" muestra cada regla debajo del mensaje.
+
 ## Errores 400 al agregar
 
 `POST /api/documento/agregar` responde 400 con un texto cuando el documento **no se puede traducir**; en ese caso **no se guarda nada** y `estado/{numero}` responde 404. Corrija y reenvíe.
