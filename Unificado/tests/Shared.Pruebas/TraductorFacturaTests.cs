@@ -34,6 +34,66 @@ public class TraductorFacturaTests
         "<cac:DocumentReference><cbc:ID>" + numero + "</cbc:ID><cbc:UUID>" + cufe + "</cbc:UUID></cac:DocumentReference></cac:DocumentResponse>" +
         "</ApplicationResponse>";
 
+    private static string Dos(decimal v) =>
+        Math.Round(v, 2, MidpointRounding.AwayFromZero).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+
+    // Recalcula el CUFE como lo hace la DIAN: solo con los valores que quedaron escritos en el XML.
+    private static string CufeDesdeXml(XDocument xml, string claveTecnica)
+    {
+        XNamespace cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
+        XNamespace cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
+        var root = xml.Root!;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+
+        decimal Impuesto(string esquema) => root.Elements(cac + "TaxTotal")
+            .Where(t => t.Element(cac + "TaxSubtotal")!.Element(cac + "TaxCategory")!
+                .Element(cac + "TaxScheme")!.Element(cbc + "ID")!.Value == esquema)
+            .Sum(t => decimal.Parse(t.Element(cbc + "TaxAmount")!.Value, inv));
+
+        var cadena =
+            root.Element(cbc + "ID")!.Value +
+            root.Element(cbc + "IssueDate")!.Value +
+            root.Element(cbc + "IssueTime")!.Value +
+            Dos(decimal.Parse(root.Element(cac + "LegalMonetaryTotal")!.Element(cbc + "LineExtensionAmount")!.Value, inv)) +
+            "01" + Dos(Impuesto("01")) +
+            "04" + Dos(Impuesto("04")) +
+            "03" + Dos(Impuesto("03")) +
+            Dos(decimal.Parse(root.Element(cac + "LegalMonetaryTotal")!.Element(cbc + "PayableAmount")!.Value, inv)) +
+            root.Element(cac + "AccountingSupplierParty")!.Element(cac + "Party")!.Element(cac + "PartyTaxScheme")!.Element(cbc + "CompanyID")!.Value +
+            root.Element(cac + "AccountingCustomerParty")!.Element(cac + "Party")!.Element(cac + "PartyTaxScheme")!.Element(cbc + "CompanyID")!.Value +
+            claveTecnica +
+            root.Element(cbc + "ProfileExecutionID")!.Value;
+
+        using var sha = System.Security.Cryptography.SHA384.Create();
+        return Convert.ToHexString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(cadena))).ToLowerInvariant();
+    }
+
+    [Fact]
+    public void CUFE_coincide_con_el_recalculo_desde_los_valores_del_XML()
+    {
+        var doc = DelJson();
+        var factura = TraductorFactura.Factura(doc, Parametros);
+        var xml = XDocument.Parse(factura.SerializeXmlDocument().ToXmlString());
+
+        Assert.Equal(CufeDesdeXml(xml, doc.Resolucion.ClaveTecnica), factura.UUID.Value);
+    }
+
+    [Fact]
+    public void La_fecha_del_CUFE_y_del_XML_es_la_hora_de_Colombia_aunque_el_documento_venga_en_UTC()
+    {
+        var doc = DelJson();
+        // 2026-12-02 03:30 UTC = 2026-12-01 22:30 en Colombia (UTC-5).
+        doc.FechaHoraDoc = DateTime.SpecifyKind(new DateTime(2026, 12, 2, 3, 30, 0), DateTimeKind.Utc);
+
+        var factura = TraductorFactura.Factura(doc, Parametros);
+        var xml = XDocument.Parse(factura.SerializeXmlDocument().ToXmlString());
+        XNamespace cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
+
+        Assert.Equal("2026-12-01", xml.Root!.Element(cbc + "IssueDate")!.Value);
+        Assert.Equal("22:30:00-05:00", xml.Root!.Element(cbc + "IssueTime")!.Value);
+        Assert.Equal(CufeDesdeXml(xml, doc.Resolucion.ClaveTecnica), factura.UUID.Value);
+    }
+
     [Fact]
     public void Del_documento_del_ERP_al_modelo_de_impresion_conserva_los_datos()
     {

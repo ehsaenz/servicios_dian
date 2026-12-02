@@ -52,11 +52,29 @@ namespace eFacturacionColombia_NETCore.Documentos
 
         public GeneradorFactura ConFecha(DateTime fecha)
         {
-            Invoice.IssueDate = new IssueDateType { Value = fecha };
+            // FecFac y HorFac del CUFE salen de la misma hora de Colombia (-05:00) que va en el XML.
+            var colombia = HoraColombia(fecha);
 
-            Invoice.IssueTime = new IssueTimeType { Value = fecha.ToString("HH:mm:ss") + "-05:00" };
+            Invoice.IssueDate = new IssueDateType { Value = colombia.Date };
+
+            Invoice.IssueTime = new IssueTimeType { Value = colombia.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + "-05:00" };
 
             return this;
+        }
+
+        /// <summary>
+        /// Lleva la fecha a la hora de Colombia (UTC-5, sin horario de verano). Un DateTime Utc o Local se convierte;
+        /// uno Unspecified se toma como ya expresado en hora de Colombia.
+        /// </summary>
+        internal static DateTime HoraColombia(DateTime fecha)
+        {
+            if (fecha.Kind == DateTimeKind.Unspecified)
+            {
+                return fecha;
+            }
+
+            var utc = fecha.Kind == DateTimeKind.Utc ? fecha : fecha.ToUniversalTime();
+            return utc.AddHours(-5);
         }
 
         public GeneradorFactura ConVencimiento(DateTime fecha)
@@ -1857,6 +1875,28 @@ namespace eFacturacionColombia_NETCore.Documentos
         }
 
 
+        /// <summary>Monto con 2 decimales, redondeo half-away-from-zero y punto decimal, independiente de la cultura.</summary>
+        internal static string Monto(decimal valor)
+        {
+            return Math.Round(valor, 2, MidpointRounding.AwayFromZero)
+                .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Suma los TaxAmount de los TaxTotal cuyo esquema de impuesto (TaxScheme.ID) es el indicado.</summary>
+        private static decimal SumarImpuesto(InvoiceType invoice, string esquema)
+        {
+            var total = 0M;
+            if (invoice.TaxTotal != null)
+            {
+                foreach (var tax in invoice.TaxTotal)
+                {
+                    if (tax.TaxSubtotal[0].TaxCategory.TaxScheme.ID.Value == esquema)
+                        total += tax.TaxAmount.Value;
+                }
+            }
+            return total;
+        }
+
         public static string CrearCUFE(InvoiceType invoice, string claveTecnica, string pinSoftware)
         {
             if (invoice.InvoiceTypeCode.Value != ((int)TipoFactura.FACTURA_VENTA).ToString("00") &&
@@ -1870,41 +1910,18 @@ namespace eFacturacionColombia_NETCore.Documentos
             var NumFac = invoice.ID.Value;
             var FecFac = invoice.IssueDate.Value.ToString("yyyy-MM-dd");
             var HorFac = invoice.IssueTime.Value;
-            var ValBru = invoice.LegalMonetaryTotal.LineExtensionAmount.Value.ToString("0.00").Replace(",", ".");
+            // Cada monto se redondea a 2 decimales (igual que el XML que recibe la DIAN) y se escribe con punto decimal.
+            var ValBru = Monto(invoice.LegalMonetaryTotal.LineExtensionAmount.Value);
             var CodImp1 = "01";
-            var ValImp1 = 0M;
-            if (invoice.TaxTotal != null)
-            {
-                foreach (var tax in invoice.TaxTotal)
-                {
-                    if (tax.TaxSubtotal[0].TaxCategory.TaxScheme.ID.Value == "01")
-                        ValImp1 += tax.TaxAmount.Value;
-                }
-            }
-            var StrValImp1 = ValImp1.ToString("0.00").Replace(",", ".");
+            var ValImp1 = SumarImpuesto(invoice, "01");
+            var StrValImp1 = Monto(ValImp1);
             var CodImp2 = "04";
-            var ValImp2 = 0M;
-            if (invoice.TaxTotal != null)
-            {
-                foreach (var tax in invoice.TaxTotal)
-                {
-                    if (tax.TaxSubtotal[0].TaxCategory.TaxScheme.ID.Value == "04")
-                        ValImp2 += tax.TaxAmount.Value;
-                }
-            }
-            var StrValImp2 = ValImp2.ToString("0.00").Replace(",", ".");
+            var ValImp2 = SumarImpuesto(invoice, "04");
+            var StrValImp2 = Monto(ValImp2);
             var CodImp3 = "03";
-            var ValImp3 = 0M;
-            if (invoice.TaxTotal != null)
-            {
-                foreach (var tax in invoice.TaxTotal)
-                {
-                    if (tax.TaxSubtotal[0].TaxCategory.TaxScheme.ID.Value == "03")
-                        ValImp3 += tax.TaxAmount.Value;
-                }
-            }
-            var StrValImp3 = ValImp3.ToString("0.00").Replace(",", ".");
-            var ValPag = invoice.LegalMonetaryTotal.PayableAmount.Value.ToString("0.00").Replace(",", ".");
+            var ValImp3 = SumarImpuesto(invoice, "03");
+            var StrValImp3 = Monto(ValImp3);
+            var ValPag = Monto(invoice.LegalMonetaryTotal.PayableAmount.Value);
             var NitOFE = invoice.AccountingSupplierParty.Party.PartyTaxScheme[0].CompanyID.Value;
             var NumAdq = invoice.AccountingCustomerParty[0].Party.PartyTaxScheme[0].CompanyID.Value;
             var ClTec = claveTecnica;
