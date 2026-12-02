@@ -131,7 +131,29 @@ Con el dominio `dian.sistemas360.com` apuntando al servidor, el mismo nginx publ
 
 El **operador no entra por el dominio público**: nginx marca cada petición con `X-Dian-Entrada` (`publica` en el dominio, `interna` en el puerto 8443) y la app rechaza el inicio de sesión de un operador cuando llega marcada como pública (también si trae una cookie de operador). El operador sigue entrando por `https://<servidor>:8443`, solo desde redes internas o la VPN (o por túnel SSH). Se puede desactivar con `Portal__OperadorSoloInterno=false` en `/etc/dian/dian.env` (no se recomienda).
 
-### Puesta en marcha (en este orden)
+### Puesta en marcha
+
+Hay dos caminos; **el que está en uso es el A**, porque la red tiene una sola IP pública y el 443 lo termina el IIS del host (ahí viven también `chat.`, `evo.` y `agents.sistemas360.com`).
+
+#### A. Por el IIS del host, con el certificado comodín (hecho el 2026-11-30)
+
+No hace falta Let's Encrypt ni tocar el router ni el firewall de la VM: reaprovecha el sitio `DIAN.Linux` que ya reenvía al puerto 8090 de la VM.
+
+1. **DNS:** registro A de `dian.sistemas360.com` → IP pública (`190.242.61.214`, la del host).
+2. **Enlace 443 con nombre (SNI)** en el sitio `DIAN.Linux`, con el comodín `*.sistemas360.com` (el mismo que usan `chat`/`evo`/`agents`), en el host Windows como administrador:
+
+```powershell
+Import-Module WebAdministration
+New-WebBinding -Name DIAN.Linux -Protocol https -Port 443 -HostHeader dian.sistemas360.com -SslFlags 1
+netsh http add sslcert hostnameport=dian.sistemas360.com:443 certhash=<hash del comodín> "appid={4dc3e181-e14b-4a21-b022-59fc669b0914}" certstorename=MY
+```
+
+   El hash del comodín se saca de un enlace que ya lo use: `netsh http show sslcert hostnameport=chat.sistemas360.com:443`.
+3. **Nombre público hacia la app:** el `web.config` de `C:\inetpub\dian-linux` manda `HTTP_X_FORWARDED_HOST = {HTTP_HOST}` (y `HTTP_X_FORWARDED_PROTO = https`), y el bloque `listen 8090` de `dian-nginx.conf` lo reenvía con el `map $http_x_forwarded_host $dian_host_publico`. Así **los dos nombres funcionan a la vez**: el dominio nuevo y la entrada antigua por el 47125 (que es la que se usa si no llega cabecera).
+4. **Prueba:** ver el punto 5 de abajo. Comprobado el 2026-11-30: `/salud` → `{"estado":"ok"}`, `/` → 302 a `https://dian.sistemas360.com/Login`, y el 47125, `chat` y `evo` siguieron igual.
+
+#### B. nginx de la VM publicando directo (solo si el dominio llega a la VM con el 80 y el 443 libres)
+
 
 1. **DNS:** un registro A de `dian.sistemas360.com` hacia la IP pública del servidor.
 2. **Actualizar** con el instalador (instala la configuración de nginx nueva y crea `/var/www/dian-acme`):
@@ -154,7 +176,7 @@ sudo dian-tls estado          # Origen: letsencrypt
 ```
 
    certbot renueva solo con su temporizador (`systemctl status certbot.timer`) y, tras cada renovación, instala el certificado nuevo y recarga nginx (el `deploy-hook`). Compruebe una vez la renovación con `sudo certbot renew --dry-run`.
-5. **Prueba:** `https://dian.sistemas360.com/Login` debe mostrar el inicio de sesión del portal y `https://dian.sistemas360.com/salud` responder `ok`. Un usuario de operador debe recibir "Usuario o contraseña incorrectos" en ese dominio.
+5. **Prueba (vale para los dos caminos):** `https://dian.sistemas360.com/Login` debe mostrar el inicio de sesión del portal y `https://dian.sistemas360.com/salud` responder `ok`. Un usuario de operador debe recibir "Usuario o contraseña incorrectos" en ese dominio.
 
 ### Crear el acceso de un cliente
 
@@ -166,7 +188,9 @@ En el panel del operador (8443), página del cliente → «Usuarios del portal»
 - Una copia de los respaldos fuera del servidor (ver «Respaldos cifrados»).
 - Si el servidor de producción es otro, repetir los pasos 1 a 4 allí; `quanty-lab` es de pruebas.
 
-### Entrada por el IIS del host (la que está en uso hoy): `https://services.sistemas360.com:47125`
+### Entrada por el IIS del host: `https://dian.sistemas360.com` y `https://services.sistemas360.com:47125`
+
+Las dos conviven y entran por el mismo sitio del IIS y el mismo puerto 8090 de la VM; la primera es la que se le da a los clientes.
 
 La red tiene una sola IP pública y el 80 lo usa otro IIS, así que DIAN sale como QuantyERP (puertos 47122/47123): el IIS del host termina el HTTPS con el certificado comodín `*.sistemas360.com` y reenvía a la VM.
 
@@ -178,4 +202,4 @@ Internet → 190.242.61.214:47125 → IIS del host (sitio DIAN.Linux, ARR/URL Re
 - `https://services.sistemas360.com:47125/salud` y `/api/...`: la API. `https://services.sistemas360.com:47125/Login`: el portal de clientes.
 - En la VM: el bloque `listen 8090` de `dian-nginx.conf` y `dian-firewall aplicar --api 172.31.50.1 --admin 172.31.50.1 --iis 172.31.50.1`. Marca la entrada como `publica` y declara `X-Forwarded-Proto https`, así que la app emite cookies seguras y **no deja entrar a un operador**; el operador sigue entrando por el 8443 (VPN o túnel SSH).
 - En el host Windows: `iis/crear-sitio-iis.ps1` (repetible) crea el sitio `DIAN.Linux` con el certificado y el grupo de aplicaciones del sitio `QuantyERP.Linux.API`, una regla de URL Rewrite hacia `http://172.31.50.10:8090/` y la regla de Windows Firewall del 47125. Se ejecuta con `powershell -ExecutionPolicy Bypass -File`. El router ya reenvía ese rango (el 47125 llega al host).
-- Para pasar a `https://dian.sistemas360.com` sin puerto basta con reenviar el 443 del router al IIS y agregar un enlace con ese nombre al sitio (el comodín ya lo cubre); la VM no cambia.
+- `crear-sitio-iis.ps1` es repetible: reescribe el `web.config` y crea el enlace 443 con nombre (`$dominio`) si falta. El 443 del router ya llega al IIS (ahí están también `chat.`, `evo.` y `agents.sistemas360.com`).
