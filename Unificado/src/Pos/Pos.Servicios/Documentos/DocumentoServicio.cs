@@ -297,23 +297,29 @@ namespace DIAN.Pos.Servicios.Documentos
                 case "01":
                     var factura = TraductorFactura.Factura(doc, parametros);
                     cufe = factura.UUID.Value;
-                    firmado = firma.FirmarFactura(factura.SerializeXmlDocument().ToXmlString(), DateTimeHelper.GetColombianDate());
+                    firmado = firma.FirmarFactura(factura.SerializeXmlDocument().ToXmlString(), FechaFirma(doc));
                     break;
                 case "91":
                     var credito = TraductorNota.NotaCredito(doc, parametros);
                     cufe = credito.UUID.Value;
-                    firmado = firma.FirmarNotaCredito(credito.SerializeXmlDocument().ToXmlString(), DateTimeHelper.GetColombianDate());
+                    firmado = firma.FirmarNotaCredito(credito.SerializeXmlDocument().ToXmlString(), FechaFirma(doc));
                     break;
                 case "92":
                     var debito = TraductorNota.NotaDebito(doc, parametros);
                     cufe = debito.UUID.Value;
-                    firmado = firma.FirmarNotaDebito(debito.SerializeXmlDocument().ToXmlString(), DateTimeHelper.GetColombianDate());
+                    firmado = firma.FirmarNotaDebito(debito.SerializeXmlDocument().ToXmlString(), FechaFirma(doc));
                     break;
                 default:
                     throw new DocumentoNoTraducibleException($"El tipo de documento {doc.TipoDocDian} no está soportado (solo 01, 91 y 92).");
             }
             return firmado;
         }
+
+        /// <summary>
+        /// Fecha de firma XAdES (SigningTime). Usa <c>fecha_creacion</c> si el ERP la envía (p. ej. facturas extemporáneas);
+        /// si es nula, usa el reloj del sistema como antes.
+        /// </summary>
+        internal static DateTime FechaFirma(DocumentoDian doc) => DateTimeHelper.GetColombianDate(doc.FechaCreacion ?? default);
 
         /// <summary>Envía a la DIAN un documento recibido (o reintenta uno rechazado o con error), exclusivo por número. Guarda la respuesta.</summary>
         public DocumentoRegistro Procesar(string numero)

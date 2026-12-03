@@ -2,6 +2,7 @@ using DianModelDoc.Models;
 using DianModelDoc.Servicios;
 using FE.Enum;
 using FE.Models.Gral;
+using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -241,6 +242,13 @@ namespace FE.Models.Doc
         /// Fecha y hora de creación del documento, si ese valor no se registró en la base de datos, puede usar la Fecha del documentos + Hora del Sistema 
         /// </summary>
         public DateTime FechaHoraDoc { get; set; }
+
+        /// <summary>
+        /// Opcional. Fecha con la que se firma el XML (XAdES SigningTime). Sirve para facturas extemporáneas:
+        /// la DIAN exige que la fecha de firma coincida con la fecha de emisión. Si llega nula, se firma con el reloj del sistema.
+        /// </summary>
+        [JsonProperty("fecha_creacion")]
+        public DateTime? FechaCreacion { get; set; }
 
         /// <summary>
         /// Función cuyo resultado proviene de la propiedad FechaHoraDoc

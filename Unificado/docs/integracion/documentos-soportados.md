@@ -35,6 +35,7 @@ Ejemplos completos y válidos en el formato: [ejemplos/factura.json](ejemplos/fa
 | `TipoDocErp` | texto | No | Su código interno (`FV`, `NC`, `ND`). Se guarda y se devuelve en el registro; no afecta a la DIAN. |
 | `Numero` | texto | **Sí** | Número **completo con prefijo** (`SETP990000519`). Es la llave de idempotencia. |
 | `FechaHoraDoc` | fecha-hora | **Sí** | Fecha y hora de emisión, hora de Colombia. |
+| `fecha_creacion` | fecha-hora | No | Fecha con la que se firma el XML (XAdES `SigningTime`). Para facturas extemporáneas, donde la DIAN exige que la fecha de firma coincida con la de emisión. Si no se envía (o va nula), se firma con el reloj del sistema. `FechaHoraDoc` no cambia. |
 | `FormaPago` | objeto | **Sí** | Ver abajo. |
 | `Resolucion` | objeto | **Sí** | Resolución de numeración de la DIAN. Ver abajo. |
 | `Emisor` | objeto `persona` | **Sí** | Su empresa. |
